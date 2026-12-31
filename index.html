@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Distancia al green</title>
+<meta name="claude:search" content="App de golf para el teléfono, tipo GPS o telémetro. Muestra la distancia a la entrada, centro y fondo del green, mide tiros y guarda las coordenadas de 18 greens. Trae un modo demo donde se arrastra la pelota por un hoyo ilustrado visto desde arriba.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#173f2a;color:#fff;font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:520px;margin:auto;padding:12px 16px 32px}
+header,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+h1{font:700 32px/1.05 "Barlow Condensed",sans-serif;margin:0;text-align:center}
+h2{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:28px 0 8px}
+button{min-height:46px;min-width:46px;border:0;border-radius:10px;background:#2c6644;color:#fff;font:600 16px Barlow,sans-serif;padding:8px 14px;cursor:pointer}
+button.p{background:#ffe14d;color:#17301f}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#st{margin:10px 0;padding:8px 12px;border-radius:10px;background:#0f2e1e}
+#play{display:grid;grid-template-columns:minmax(0,1fr) 124px;gap:14px;align-items:stretch}
+#map{width:100%;height:min(56vh,440px);border-radius:14px;touch-action:none;cursor:grab;display:block}
+dl{margin:0;display:flex;flex-direction:column;justify-content:space-between}
+dt{font-size:15px}dd{margin:0;font:700 46px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.c dd{font-size:78px;color:#ffe14d}
+.row{margin-top:12px}.row button{flex:1}
+#shot{min-height:24px;margin:10px 0 0}
+label{display:block;margin:12px 0 4px}
+textarea{width:100%;height:150px;border:0;border-radius:10px;padding:12px;background:#fff;color:#17301f;font:16px/1.5 Barlow,sans-serif}
+p{margin:8px 0}
+</style></head><body><main>
+<header><button id="prev" aria-label="Hoyo anterior">◀</button><h1 id="h"></h1><button id="next" aria-label="Hoyo siguiente">▶</button></header>
+<div id="st" role="status"></div>
+<div id="play">
+<svg id="map" viewBox="0 0 220 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Hoyo visto desde arriba, con la pelota y el green">
+<rect x="-200" y="-200" width="620" height="800" fill="#2f7a48"/>
+<path d="M80 385C60 290 62 190 78 112Q110 80 142 112C160 190 160 290 140 385Z" fill="#63b15f"/>
+<path d="M66 300Q108 312 154 300L157 255Q108 268 63 255ZM63 210Q110 222 157 210L153 165Q110 176 68 165Z" fill="#70bd69"/>
+<g fill="#235f39"><circle cx="24" cy="330" r="20"/><circle cx="34" cy="235" r="16"/><circle cx="22" cy="140" r="22"/><circle cx="196" cy="350" r="18"/><circle cx="192" cy="200" r="21"/><circle cx="186" cy="105" r="15"/></g>
+<g fill="#3f9156"><circle cx="19" cy="324" r="12"/><circle cx="30" cy="230" r="9"/><circle cx="17" cy="133" r="13"/><circle cx="191" cy="345" r="10"/><circle cx="187" cy="194" r="12"/></g>
+<path d="M58 92q-16-16-5-31q13 2 13 14q9 10-8 17Z" fill="#f0dca4"/>
+<ellipse cx="110" cy="65" rx="42" ry="32" fill="#a4dc86"/>
+<path d="M110 65l18 5" stroke="#5d9a4f" stroke-width="3"/><path d="M110 65V32" stroke="#fff" stroke-width="2.5"/><path d="M110 31l20 7-20 8Z" fill="#e5383b"/>
+<path id="ln" stroke="#ffe14d" stroke-width="2" stroke-dasharray="5 5"/>
+<g id="ball"><circle r="24" fill="#fff" opacity=".22"/><circle r="8" fill="#fff" stroke="#17301f" stroke-width="1.5"/></g>
+</svg>
+<dl><div><dt>Fondo</dt><dd id="b"></dd></div><div class="c"><dt>Centro</dt><dd id="c"></dd></div><div><dt>Entrada</dt><dd id="f"></dd></div><div id="acc"></div></dl>
+</div>
+<div class="row"><button class="p" id="meas">Medir tiro</button><button id="unit"></button><button id="gps">Usar GPS</button></div>
+<p id="shot" role="status"></p>
+<h2>Cargar los greens reales</h2>
+<p>En Google Maps, vista satélite, mantén presionado el centro del green y copia las coordenadas. Escribe una línea por hoyo. Si quieres entrada y fondo, agrégalos después del centro.</p>
+<label for="tx">Hoyo: centro; entrada; fondo</label>
+<textarea id="tx" spellcheck="false" placeholder="1: -33.00000, -71.00000"></textarea>
+<div class="row"><button class="p" id="save">Guardar greens</button><button id="copy">Copiar</button></div>
+<p id="msg" role="status"></p>
+<h2>Marcar caminando</h2>
+<p>Con el GPS activo, párate en el green del hoyo que muestra la pantalla y toca el punto donde estás.</p>
+<div class="row"><button data-m="1">Entrada</button><button data-m="0">Centro</button><button data-m="2">Fondo</button></div>
+<p id="mk" role="status"></p>
+</main>
+<script>{
+const $=i=>document.getElementById(i),K='golf-green-v1';
+// Largos inventados, solo para el modo demo
+const L=[340,365,150,470,330,380,165,355,455,345,370,140,390,480,325,175,360,400];
+let s={hole:0,yd:false,g:{},tx:''};try{Object.assign(s,JSON.parse(localStorage[K]||'{}'))}catch{}
+let gps=null,watch=null,note='',demo={x:8,d:null},from=null,drag=false;
+const keep=()=>{try{localStorage[K]=JSON.stringify(s)}catch{}};
+const dist=(a,b)=>{const r=Math.PI/180,q=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742000*Math.asin(Math.sqrt(q))};
+const fmt=m=>m==null?'–':Math.round(s.yd?m*1.09361:m);
+const u=()=>s.yd?'yardas':'metros';
+const len=()=>L[s.hole];
+const draw=()=>{
+ const g=s.g[s.hole+1],real=watch!==null;let c,f,b,x=0,y;
+ $('h').textContent='Hoyo '+(s.hole+1);
+ if(real){if(gps&&g){[c,f,b]=[0,1,2].map(i=>g[i]?dist(gps.p,g[i]):null)}
+  y=c==null?370:65+Math.min(305,c/500*305)}
+ else{if(demo.d==null)demo.d=Math.min(len(),142);x=demo.x;c=Math.hypot(x,demo.d);f=Math.hypot(x,demo.d-14);b=Math.hypot(x,demo.d+14);y=65+demo.d/len()*305}
+ $('c').textContent=fmt(c);$('f').textContent=fmt(f);$('b').textContent=fmt(b);
+ const px=110+x;$('ball').setAttribute('transform',`translate(${px} ${y})`);$('ln').setAttribute('d',`M${px} ${y}L110 65`);
+ $('acc').textContent=real&&gps?'Error ±'+fmt(gps.a)+' '+(s.yd?'yd':'m'):'en '+u();
+ $('st').textContent=note||(real?(!gps?'Buscando señal GPS…':g?'GPS activo':'GPS activo. Falta cargar el green de este hoyo.'):'Demo con distancias inventadas. Arrastra la pelota.');
+ $('unit').textContent=s.yd?'Ver metros':'Ver yardas';$('gps').textContent=real?'Volver a demo':'Usar GPS';
+ $('meas').textContent=from?'Terminar':'Medir tiro';
+ if(from){const p=pos();$('shot').textContent=p?`Tiro: ${fmt(gap(from,p))} ${u()}`:''}
+};
+const pos=()=>watch!==null?(gps&&gps.p):[demo.x,demo.d];
+const gap=(a,b)=>watch!==null?dist(a,b):Math.hypot(a[0]-b[0],a[1]-b[1]);
+const stop=()=>{if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;gps=null;from=null;$('shot').textContent=''};
+const go=n=>{s.hole=(s.hole+n+18)%18;demo={x:8,d:null};if(watch===null){from=null;$('shot').textContent=''}keep();draw()};
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+$('unit').onclick=()=>{s.yd=!s.yd;keep();draw()};
+$('gps').onclick=()=>{note='';if(watch!==null){stop();return draw()}
+ if(!navigator.geolocation){note='Este navegador no entrega GPS. Sigues en demo.';return draw()}
+ from=null;$('shot').textContent='';
+ watch=navigator.geolocation.watchPosition(p=>{note='';gps={p:[p.coords.latitude,p.coords.longitude],a:p.coords.accuracy};draw()},
+ e=>{if(e.code===1){stop();note='El GPS está bloqueado: esta página o el teléfono no dan permiso de ubicación. Sigues en demo.'}else{gps=null;note='Sin señal GPS. Reintentando…'}draw()},{enableHighAccuracy:true,maximumAge:1000,timeout:20000});draw()};
+$('meas').onclick=()=>{if(from){from=null}else{const p=pos();if(p)from=[...p];else $('shot').textContent='Espera la señal GPS.'}draw()};
+const move=e=>{if(!drag||watch!==null)return;const m=$('map'),p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.getScreenCTM().inverse());
+ demo.x=Math.max(-55,Math.min(55,p.x-110));demo.d=Math.max(0,Math.min(len(),(p.y-65)/305*len()));draw()};
+$('map').onpointerdown=e=>{drag=true;$('map').setPointerCapture(e.pointerId);move(e)};$('map').onpointermove=move;$('map').onpointerup=$('map').onpointercancel=()=>drag=false;
+const text=()=>Object.keys(s.g).sort((a,b)=>a-b).map(h=>h+': '+[0,1,2].map(i=>s.g[h][i]?s.g[h][i].map(v=>v.toFixed(6)).join(', '):'').join('; ').replace(/[; ]+$/,'')).join('\n');
+$('tx').value=s.tx||text();$('tx').oninput=()=>{s.tx=$('tx').value;keep()};
+$('save').onclick=()=>{const g={},bad=[];$('tx').value.split('\n').forEach((l,i)=>{if(!l.trim())return;
+ const m=l.match(/^\s*(\d+)\s*:(.*)$/),pts=m&&m[2].split(';').map(t=>{if(!t.trim())return null;const q=t.trim().match(/^\(?(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\)?$/);return q&&Math.abs(q[1])<=90&&Math.abs(q[2])<=180?[+q[1],+q[2]]:false});
+ if(!m||+m[1]<1||+m[1]>18||pts.length>3||pts.includes(false)||!pts.some(Boolean))bad.push(i+1);else g[+m[1]]=pts});
+ if(bad.length){$('msg').textContent='No guardé nada. Revisa la línea '+bad.join(', ')+'.';return}
+ s.g=g;s.tx='';$('tx').value=text();keep();$('msg').textContent=Object.keys(g).length+' de 18 hoyos cargados.';draw()};
+$('copy').onclick=()=>navigator.clipboard.writeText($('tx').value).then(()=>$('msg').textContent='Copiado.',()=>$('msg').textContent='No se pudo copiar. Selecciona el texto a mano.');
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{if(!gps){$('mk').textContent='Primero activa el GPS y espera la señal.';return}
+ if(s.tx){$('mk').textContent='Primero guarda los cambios del cuadro de arriba.';return}
+ const g=s.g[s.hole+1]=s.g[s.hole+1]||[null,null,null];g[b.dataset.m]=gps.p;$('tx').value=text();keep();$('mk').textContent=b.textContent+' del hoyo '+(s.hole+1)+' guardado.';draw()});
+draw();
+}</script></body></html>
